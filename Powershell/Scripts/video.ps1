@@ -282,3 +282,21 @@ function create-thumbs {
         }
     }
 }
+
+<#
+.SYNOPSIS
+Downloads an M3U8 stream at the highest available resolution using yt-dlp.
+#>
+function get-stream {
+    param(
+        [string]$Url
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Url)) {
+        Write-Host 'Usage: get-stream "Stream URL"'
+        Write-Host 'Copy the stream URL from the "The Stream Detector" browser extension.'
+        return
+    }
+
+    yt-dlp -f "bv*+ba/b" -S "res" --format-sort-force "$Url"
+}

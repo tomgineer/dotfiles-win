@@ -41,3 +41,75 @@ function dim {
 
     Write-Host "└$h┴$h┴$h┴$h┘" -ForegroundColor Blue
 }
+
+<#
+.SYNOPSIS
+    Converts a UTF-8 text file to Greek speech using Pocket TTS.
+#>
+function make-tts {
+    param(
+        [Parameter(Mandatory, Position = 0)]
+        [string]$File
+    )
+
+    $inputFile = (Resolve-Path -LiteralPath $File -ErrorAction Stop).Path
+    $outputFile = [IO.Path]::ChangeExtension($inputFile, ".opus")
+    $tempWav = [IO.Path]::ChangeExtension($inputFile, ".tts-temp.wav")
+
+    $text = [IO.File]::ReadAllText($inputFile, [Text.Encoding]::UTF8)
+
+    if ([string]::IsNullOrWhiteSpace($text)) {
+        throw "Input file is empty."
+    }
+
+    & "X:\Factory\Pocket TTS\pocket-tts.exe" generate `
+        --config "hf://myned-ai/pocket-tts-greek/greek.yaml" `
+        --voice "hf://myned-ai/pocket-tts-greek/voices/spyros.wav" `
+        "--text=$text" `
+        --output-path $tempWav
+
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path $tempWav)) {
+        throw "Pocket TTS generation failed."
+    }
+
+    & ffmpeg -hide_banner -loglevel error -y `
+        -i $tempWav `
+        -c:a libopus -b:a 48k -ac 1 `
+        $outputFile
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Opus encoding failed."
+    }
+
+    Remove-Item $tempWav -Force
+
+    Write-Host "Created: $outputFile" -ForegroundColor Green
+}
+
+<#
+.SYNOPSIS
+    Converts all TXT files in the current directory to Opus using make-tts.
+#>
+function make-tts-bulk {
+    $files = @(Get-ChildItem -File -Filter "*.txt")
+
+    foreach ($file in $files) {
+        $outputFile = [IO.Path]::ChangeExtension($file.FullName, ".opus")
+
+        if (Test-Path -LiteralPath $outputFile) {
+            Write-Host "Skipping: $($file.Name)" -ForegroundColor Yellow
+            continue
+        }
+
+        Write-Host "Processing: $($file.Name)" -ForegroundColor Cyan
+
+        try {
+            make-tts $file.FullName
+        }
+        catch {
+            Write-Warning "Failed: $($file.Name) - $_"
+        }
+    }
+
+    Write-Host "Bulk conversion completed." -ForegroundColor Green
+}
